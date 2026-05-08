@@ -14,6 +14,7 @@ class Post extends Model
         'title', 
         'status', 
         'content', 
-        'user_id'
+        'user_id',
+        'image',
     ];
 }

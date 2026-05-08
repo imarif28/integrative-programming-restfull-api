@@ -17,6 +17,7 @@ class PostResource extends JsonResource
             'article_id' => $this->id,
             'headline' => $this->title,
             'body_text' => $this->content,
+            'image_url' => $this->image ? asset('storage/' . $this->image) : null,
             'is_published' => $this->status === 'published' ? true : false,
             'author_reference' => $this->user_id,
             // Link dapat disisipkan langsung di lapisan resource ini

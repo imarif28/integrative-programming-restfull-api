@@ -2,54 +2,60 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\User;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Cache;
+use Tymon\JWTAuth\Facades\JWTAuth;
+use Tymon\JWTAuth\Exceptions\JWTException;
+
 
 class AuthController extends Controller
 {
     /**
-     * Memproses Login dan menerbitkan Token Sanctum
+     * Memproses Login dan menerbitkan Token JWT
      */
     public function login(Request $request)
     {
         $request->validate([
-            'email' => 'required|email',
+            'email'    => 'required|email',
             'password' => 'required'
         ]);
 
-        $user = User::where('email', $request->email)->first();
+        $credentials = $request->only('email', 'password');
 
-        // Verifikasi keberadaan pengguna dan kecocokan kata sandi
-        if (!$user || !Hash::check($request->password, $user->password)) {
+        // Gunakan JWTAuth facade langsung — tidak ada ambiguitas type untuk IDE
+        $token = JWTAuth::attempt($credentials);
+
+        if (!$token) {
             return response()->json(['message' => 'Kredensial tidak valid atau salah'], 401);
         }
 
-        // Menerbitkan token baru
-        $token = $user->createToken('API Token')->plainTextToken;
-
         return response()->json([
             'message' => 'Login berhasil',
-            'token' => $token,
-            'user_id' => $user->id
+            'token'   => $token,
+            'user_id' => JWTAuth::user()->id,
         ]);
     }
 
     /**
-     * Memproses Logout dan menghancurkan Token
+     * Memproses Logout: blacklist JWT ke Cache, lalu invalidate
      */
     public function logout(Request $request)
     {
-        // Pastikan token hanya dimasukkan blacklist jika request valid dan user sah
         if ($request->user()) {
             $token = $request->bearerToken();
+
             if ($token) {
-                $expirationMinutes = config('sanctum.expiration', 1440);
-                Cache::put('bl_' . $token, true, now()->addMinutes($expirationMinutes));
+                // Ambil TTL dari config JWT (menit), cast ke int karena config() return string
+                $ttlMinutes = (int) config('jwt.ttl', 1440);
+                Cache::put('bl_' . $token, true, now()->addMinutes($ttlMinutes));
             }
 
-            $request->user()->currentAccessToken()->delete();
+            // Invalidate token di sisi JWT (tambah ke blacklist internal JWT juga)
+            try {
+                JWTAuth::invalidate(JWTAuth::getToken());
+            } catch (JWTException $e) {
+                // Token sudah tidak valid, lanjutkan saja
+            }
         }
 
         return response()->json([

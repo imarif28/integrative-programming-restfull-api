@@ -2,15 +2,14 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
-use Laravel\Sanctum\HasApiTokens; // Wajib diimpor
+use Illuminate\Notifications\Notifiable;
+use Tymon\JWTAuth\Contracts\JWTSubject;
 
-class User extends Authenticatable
+class User extends Authenticatable implements JWTSubject
 {
-    // Tambahkan trait HasApiTokens di sini
-    use HasApiTokens; 
 
-    // Nonaktifkan timestamps karena tabel 'users' kita tidak memilikinya
     public $timestamps = false;
 
     protected $fillable = [
@@ -22,4 +21,16 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
     ];
+
+    // Menentukan nilai unik yang di-encode ke dalam JWT (biasanya primary key)
+    public function getJWTIdentifier()
+    {
+        return $this->getKey();
+    }
+
+    // Kembalikan array kosong jika tidak ada klaim tambahan
+    public function getJWTCustomClaims()
+    {
+        return [];
+    }
 }

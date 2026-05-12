@@ -6,33 +6,32 @@ use App\Http\Controllers\CommentController;
 use App\Http\Controllers\AuthController;
 use App\Http\Middleware\RequireAuth;
 
-// Endpoint Login (Selalu Publik)
-Route::post('/login', [AuthController::class, 'login']);
+// API VERSI 1 — Prefix: /api/v1
+Route::prefix('v1')->middleware('throttle:60,1')->group(function () {
 
-// ==========================================
-// ZONA PUBLIK (Tidak Butuh Token)
-// ==========================================
-Route::middleware('throttle:5,1')->group(function () {
-    Route::get('/posts', [PostController::class, 'index']);
-    Route::get('/posts/{post}', [PostController::class, 'show']);
-    Route::get('/comments', [CommentController::class, 'index']);
+    // AUTENTIKASI (Selalu Publik)
+    Route::post('/login', [AuthController::class, 'login']);
+
+    // ZONA PUBLIK (Tidak Butuh Token)
+    Route::get('/posts',              [PostController::class,    'index']);
+    Route::get('/posts/{post}',       [PostController::class,    'show']);
+    Route::get('/comments',           [CommentController::class, 'index']);
     Route::get('/comments/{comment}', [CommentController::class, 'show']);
-});
 
-// ==========================================
-// ZONA PRIVAT (Wajib Bearer Token)
-// ==========================================
-Route::middleware([RequireAuth::class])->group(function () {
-    // Endpoint Logout
-    Route::post('/logout', [AuthController::class, 'logout']);
+    // ZONA PRIVAT (Wajib Bearer Token)
+    Route::middleware(RequireAuth::class)->group(function () {
 
-    // CRUD Posts yang Dilindungi
-    Route::post('/posts', [PostController::class, 'store']);
-    Route::patch('/posts/{post}', [PostController::class, 'update']);
-    Route::delete('/posts/{post}', [PostController::class, 'destroy']);
+        // Endpoint Logout
+        Route::post('/logout', [AuthController::class, 'logout']);
 
-    // CRUD Comments yang Dilindungi
-    Route::post('/comments', [CommentController::class, 'store']);
-    Route::patch('/comments/{comment}', [CommentController::class, 'update']);
-    Route::delete('/comments/{comment}', [CommentController::class, 'destroy']);
+        // CRUD Posts yang Dilindungi
+        Route::post('/posts',          [PostController::class, 'store']);
+        Route::patch('/posts/{post}',  [PostController::class, 'update']);
+        Route::delete('/posts/{post}', [PostController::class, 'destroy']);
+
+        // CRUD Comments yang Dilindungi
+        Route::post('/comments',             [CommentController::class, 'store']);
+        Route::patch('/comments/{comment}',  [CommentController::class, 'update']);
+        Route::delete('/comments/{comment}', [CommentController::class, 'destroy']);
+    });
 });

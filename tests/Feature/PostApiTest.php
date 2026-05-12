@@ -31,7 +31,7 @@ class PostApiTest extends TestCase
             'user_id' => $user->id, 
         ]);
 
-        $response = $this->getJson('/api/posts');
+        $response = $this->getJson('/api/v1/posts');
 
         $response->assertStatus(200);
         $response->assertJsonStructure([
@@ -63,7 +63,7 @@ class PostApiTest extends TestCase
         $file = UploadedFile::fake()->image('foto_profil.jpg', 600, 600);
 
         // 3. Pukul endpoint POST dengan membawa gambar
-        $response = $this->postJson('/api/posts', [
+        $response = $this->postJson('/api/v1/posts', [
             'title' => 'Uji Coba Gambar Integrasi',
             'content' => 'Membuktikan Skenario A dan B sukses.',
             'status' => 'published',
@@ -74,7 +74,7 @@ class PostApiTest extends TestCase
         $response->assertStatus(201);
 
         // 5. Validasi bahwa image_url TIDAK null (artinya berhasil diproses Intervention & Autoloader)
-        $this->assertNotNull($response->json('image_url'));
+        $this->assertNotNull($response->json('data.image_url'));
         
         // 6. (Opsional) Tampilkan respons di terminal untuk kita lihat hasilnya
         dump($response->json()); 

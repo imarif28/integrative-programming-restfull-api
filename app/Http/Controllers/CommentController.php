@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Comment;
-use App\Http\Resources\CommentResource;
+use App\Transformers\CommentTransformer;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 
@@ -11,7 +11,6 @@ class CommentController extends Controller
 {
     /**
      * Mengambil daftar seluruh komentar.
-     * Menggunakan Redis untuk caching selama 120 detik.
      */
     public function index(Request $request)
     {
@@ -19,12 +18,19 @@ class CommentController extends Controller
 
         $paginatedData = Cache::tags(['comments'])->remember("comments.page.{$page}", 120, function () {
             $comments = Comment::paginate(10);
+
+            // Fractal: transformasi collection dengan metadata paginasi
+            $transformed = fractal()
+                ->collection($comments, new CommentTransformer())
+                ->serializeWith(new \League\Fractal\Serializer\ArraySerializer())
+                ->toArray();
+
             return [
-                'data' => CommentResource::collection($comments)->resolve(),
+                'data' => $transformed['data'],
                 'meta' => [
                     'total_records' => $comments->total(),
-                    'current_page' => $comments->currentPage(),
-                    'last_page' => $comments->lastPage(),
+                    'current_page'  => $comments->currentPage(),
+                    'last_page'     => $comments->lastPage(),
                 ]
             ];
         });
@@ -42,23 +48,26 @@ class CommentController extends Controller
             'post_id' => 'required|integer|exists:posts,id',
         ], [
             'comment.required' => 'Teks komentar wajib diisi.',
-            'comment.max' => 'Komentar tidak boleh lebih dari 250 karakter.',
+            'comment.max'      => 'Komentar tidak boleh lebih dari 250 karakter.',
             'post_id.required' => 'ID Artikel tujuan wajib disertakan.',
-            'post_id.exists' => 'Artikel dengan ID tersebut tidak ditemukan.',
+            'post_id.exists'   => 'Artikel dengan ID tersebut tidak ditemukan.',
         ]);
 
         $validatedData['user_id'] = auth()->id();
         $comment = Comment::create($validatedData);
 
-        // Hapus cache spesifik dan invalidasi daftar halaman komentar
         Cache::forget("comments.{$comment->id}");
         Cache::tags(['comments'])->flush();
 
+        // Fractal: transformasi output create untuk konsistensi
+        $transformed = fractal()
+            ->item($comment, new CommentTransformer())
+            ->serializeWith(new \League\Fractal\Serializer\ArraySerializer())
+            ->toArray();
+
         return response()->json([
             'message' => 'Komentar berhasil dibuat',
-            'id' => $comment->id,
-            'link' => "/comments/{$comment->id}",
-
+            'data'    => $transformed
         ], 201);
     }
 
@@ -69,13 +78,20 @@ class CommentController extends Controller
     {
         $comment = Cache::remember("comments.{$id}", 120, function () use ($id) {
             $data = Comment::find($id);
-            return $data ? (new CommentResource($data))->resolve() : null;
+
+            // Fractal: transformasi single item
+            return $data
+                ? fractal()
+                    ->item($data, new CommentTransformer())
+                    ->serializeWith(new \League\Fractal\Serializer\ArraySerializer())
+                    ->toArray()
+                : null;
         });
 
         if (!$comment) {
             return response()->json([
                 'message' => 'Komentar tidak ditemukan.',
-                'error' => 'Not Found'
+                'error'   => 'Not Found'
             ], 404);
         }
 
@@ -92,14 +108,14 @@ class CommentController extends Controller
         if (!$comment) {
             return response()->json([
                 'message' => 'Gagal memperbarui. Komentar tidak ditemukan.',
-                'error' => 'Not Found'
+                'error'   => 'Not Found'
             ], 404);
         }
 
         if ($comment->user_id !== auth()->id()) {
             return response()->json([
                 'message' => 'Anda tidak memiliki izin untuk memperbarui komentar ini.',
-                'error' => 'Unauthorized'
+                'error'   => 'Unauthorized'
             ], 403);
         }
 
@@ -107,7 +123,7 @@ class CommentController extends Controller
             'comment' => 'required|max:250',
         ], [
             'comment.required' => 'Teks komentar tidak boleh kosong.',
-            'comment.max' => 'Komentar maksimal 250 karakter.',
+            'comment.max'      => 'Komentar maksimal 250 karakter.',
         ]);
 
         $comment->update($validatedData);
@@ -115,9 +131,15 @@ class CommentController extends Controller
         Cache::forget("comments.{$id}");
         Cache::tags(['comments'])->flush();
 
+        // Fractal: transformasi output update
+        $transformed = fractal()
+            ->item($comment, new CommentTransformer())
+            ->serializeWith(new \League\Fractal\Serializer\ArraySerializer())
+            ->toArray();
+
         return response()->json([
             'message' => 'Komentar berhasil diperbarui.',
-            'data' => (new CommentResource($comment))->resolve()
+            'data'    => $transformed
         ]);
     }
 
@@ -131,14 +153,14 @@ class CommentController extends Controller
         if (!$comment) {
             return response()->json([
                 'message' => 'Gagal menghapus. Komentar tidak ditemukan.',
-                'error' => 'Not Found'
+                'error'   => 'Not Found'
             ], 404);
         }
 
         if ($comment->user_id !== auth()->id()) {
             return response()->json([
                 'message' => 'Anda tidak memiliki izin untuk menghapus komentar ini.',
-                'error' => 'Unauthorized'
+                'error'   => 'Unauthorized'
             ], 403);
         }
 
@@ -148,7 +170,7 @@ class CommentController extends Controller
         Cache::tags(['comments'])->flush();
 
         return response()->json([
-            'id' => $id,
+            'id'      => $id,
             'deleted' => true,
             'message' => 'Komentar telah dihapus.'
         ]);
